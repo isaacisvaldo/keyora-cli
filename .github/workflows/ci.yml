@@ -1,0 +1,74 @@
+name: Keyora CLI
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - shell: bash
+        run: if [ -f package-lock.json ]; then npm ci; else npm install; fi
+      - run: npm run contract:check
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm test
+        env:
+          KEYORA_TEST_NETWORK: ${{ runner.os == 'Linux' && '1' || '0' }}
+      - run: npm pack --dry-run
+      - if: runner.os == 'Linux'
+        run: npm audit --omit=dev --audit-level=high
+
+  deployment:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - shell: bash
+        run: if [ -f package-lock.json ]; then npm ci; else npm install; fi
+      - run: npm install --global pm2@6
+      - run: npm run build
+      - run: docker build -f examples/docker/Dockerfile -t keyora-cli:integration .
+      - run: npm exec -- vitest run tests/e2e/deployment.test.ts
+        env:
+          KEYORA_TEST_DEPLOYMENT: "1"
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [verify, deployment, secret-scan]
+    runs-on: ubuntu-latest
+    environment: npm-production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org/
+      - shell: bash
+        run: if [ -f package-lock.json ]; then npm ci; else npm install; fi
+      - run: node -e "if (process.env.GITHUB_REF_NAME !== 'v' + require('./package.json').version) process.exit(1)"
+      - run: npm publish --provenance --access public

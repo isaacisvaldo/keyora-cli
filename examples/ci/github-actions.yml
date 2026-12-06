@@ -1,0 +1,22 @@
+name: Run with Keyora
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      KEYORA_GITHUB_OIDC: "1"
+      KEYORA_ORGANIZATION_ID: ${{ vars.KEYORA_ORGANIZATION_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install -g @keyora/cli
+      - env:
+          KEYORA_SERVER: ${{ vars.KEYORA_SERVER }}
+        run: keyora config set-server "$KEYORA_SERVER" --workload-issuer https://token.actions.githubusercontent.com --workload-audience keyora-ci
+      - run: keyora run --non-interactive --organization demo-org --project auth-service --env CI -- npm test

@@ -1,0 +1,9 @@
+keyora-check:
+  image: node:24
+  id_tokens:
+    KEYORA_OIDC_TOKEN:
+      aud: keyora-ci
+  script:
+    - npm install -g @keyora/cli
+    - keyora config set-server "$KEYORA_SERVER" --workload-issuer "$KEYORA_GITLAB_ISSUER" --workload-audience keyora-ci
+    - keyora run --non-interactive --organization demo-org --project auth-service --env CI -- npm test

@@ -1,0 +1,16 @@
+pipeline {
+  agent any
+  stages {
+    stage('Check') {
+      steps {
+        withCredentials([file(credentialsId: 'keyora-oidc-mount', variable: 'KEYORA_OIDC_TOKEN_FILE')]) {
+          sh '''
+            set +x
+            keyora config set-server "$KEYORA_SERVER" --workload-issuer "$KEYORA_OIDC_ISSUER" --workload-audience keyora-ci
+            keyora run --non-interactive --organization demo-org --project auth-service --env CI -- npm test
+          '''
+        }
+      }
+    }
+  }
+}
